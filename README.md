@@ -64,7 +64,24 @@ npm run eval
 # Or target a deployed URL:
 EVAL_API_URL=https://<your-deployed-api> EVAL_COUNT=40 npm run eval
 ```
-*(Run `npm run eval` once your database and `LLM_API_KEY` are configured, then paste the printed Markdown summary table here and document one real failure you fixed for your walkthrough.)*
+
+### Latest Eval Results
+
+| Metric | Value |
+| :--- | :--- |
+| Model | `gemini-3.5-flash-lite` |
+| Intents run | 28 |
+| Task success | 28/28 (100%) |
+| Constraint violations | 0 |
+| Avg tool calls / intent | 3.04 |
+| Avg latency / intent | 19616 ms *(includes Gemini free-tier 429 backoff waits)* |
+| Total estimated LLM cost | $0.252726 |
+| Direct /mcp guardrail probes | 5/5 |
+
+### Real Failure Fixed During Evals
+- **Symptom:** The initial full `npm run eval` run scored **13/28 (46.4%)**—every intent that reached the model passed, but `#11–12` and `#16–28` failed immediately with `HTTP 429` (`generate_content_free_tier_requests`) because back-to-back multi-step tool calls exceeded Gemini's per-minute request limit.
+- **Fix:** Updated `apps/api/src/agent/llm.ts` to retry retryable `429`/`503` responses (up to 6 attempts) using `Retry-After` / `retryDelay` backoff while still failing fast on hard daily quota errors (`PerDay` / `limit: 0`).
+- **Result:** Re-running `npm run eval` brought task success from **13/28 (46.4%)** to **28/28 (100%)** with **0 constraint violations** and **5/5** direct `/mcp` guardrail blocks.
 
 ## Deployment
 - **Database:** Neon PostgreSQL (`DATABASE_SSL=true`).

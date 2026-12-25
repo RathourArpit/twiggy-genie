@@ -68,7 +68,6 @@ export async function callLlmWithTools(params: {
     );
   }
 
-  const startedAt = Date.now();
   const endpoint = getCompletionsEndpoint();
 
   const headers: Record<string, string> = {
@@ -94,17 +93,48 @@ export async function callLlmWithTools(params: {
     body.reasoning_effort = "low";
   }
 
-  const resp = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-  });
+  const maxAttempts = 6;
+  let resp: Awaited<ReturnType<typeof fetch>> | undefined;
+  let latency_ms = 0;
 
-  const latency_ms = Date.now() - startedAt;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const startedAt = Date.now();
+    resp = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+    latency_ms = Date.now() - startedAt;
 
-  if (!resp.ok) {
-    const errText = await resp.text();
-    throw new Error(`LLM API error (${resp.status} from ${env.LLM_PROVIDER}): ${errText.slice(0, 400)}`);
+    if (resp.ok) break;
+
+    const errText = await resp.text().catch(() => "");
+    const isRetryable = resp.status === 429 || resp.status === 503;
+    const isHardQuota = /PerDay|limit:\s*0\b/i.test(errText);
+
+    if (!isRetryable || isHardQuota || attempt === maxAttempts) {
+      throw new Error(
+        `LLM API error (${resp.status} from ${env.LLM_PROVIDER}): ${errText.slice(0, 1000)}`
+      );
+    }
+
+    const retryHeader = Number(resp.headers.get("retry-after"));
+    const bodySecMatch = /(?:retry in\s+|"retryDelay":\s*")(\d+(?:\.\d+)?)s/i.exec(errText);
+    const waitMs =
+      Number.isFinite(retryHeader) && retryHeader > 0
+        ? Math.min(retryHeader * 1000 + 1000, 65_000)
+        : bodySecMatch
+        ? Math.min(Math.ceil(Number(bodySecMatch[1]) * 1000) + 1500, 65_000)
+        : Math.min(attempt * 15_000, 60_000);
+
+    console.warn(
+      `[llm] ${resp.status} rate-limited (attempt ${attempt}/${maxAttempts}); waiting ${Math.round(waitMs / 1000)}s...`
+    );
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+
+  if (!resp) {
+    throw new Error(`LLM API error (no response from ${env.LLM_PROVIDER})`);
   }
 
   const json = (await resp.json()) as {
