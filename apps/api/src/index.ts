@@ -9,6 +9,7 @@ import { authRouter } from "./routes/auth.js";
 import { chatRouter } from "./routes/chat.js";
 import { commerceRouter } from "./routes/commerce.js";
 import { evalTokenRouter } from "./routes/evalToken.js";
+import { groupOrdersRouter } from "./routes/groupOrders.js";
 
 const app = express();
 
@@ -61,6 +62,7 @@ app.use("/api/eval/token", evalTokenRouter);
 app.use("/api", authRouter);
 app.use("/api", commerceRouter);
 app.use("/api", chatRouter);
+app.use("/api", groupOrdersRouter);
 
 // Remote MCP Server (Streamable HTTP, stateless, per-user Bearer auth)
 app.post("/mcp", handleMcpPost);

@@ -128,3 +128,34 @@ CREATE TABLE IF NOT EXISTS order_events (
 );
 
 CREATE INDEX IF NOT EXISTS idx_order_events_order ON order_events (order_id, created_at ASC);
+
+CREATE TABLE IF NOT EXISTS group_orders (
+  code             TEXT PRIMARY KEY,
+  host_user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  host_name        TEXT NOT NULL,
+  host_diet        TEXT NOT NULL CHECK (host_diet IN ('veg','jain','eggetarian','nonveg')),
+  host_allergens   JSONB NOT NULL DEFAULT '[]'::jsonb,
+  restaurant_id    TEXT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  restaurant_name  TEXT NOT NULL,
+  restaurant_city  TEXT NOT NULL,
+  status           TEXT NOT NULL CHECK (status IN ('OPEN','LOCKED','ORDERED')) DEFAULT 'OPEN',
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_group_orders_host ON group_orders (host_user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS group_order_items (
+  id                SERIAL PRIMARY KEY,
+  group_code        TEXT NOT NULL REFERENCES group_orders(code) ON DELETE CASCADE,
+  participant_name  TEXT NOT NULL,
+  dish_id           TEXT NOT NULL REFERENCES dishes(id) ON DELETE CASCADE,
+  dish_name         TEXT NOT NULL,
+  veg_type          TEXT NOT NULL,
+  unit_price        INTEGER NOT NULL,
+  quantity          INTEGER NOT NULL CHECK (quantity > 0 AND quantity <= 50),
+  added_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (group_code, participant_name, dish_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_group_items_code ON group_order_items (group_code, added_at ASC);

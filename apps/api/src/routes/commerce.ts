@@ -1,6 +1,6 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { getTimeOfDaySuggestions } from "../agent/suggestions.js";
+import { getContextualSuggestions } from "../agent/suggestions.js";
 import { requireAuth, requireStreamAuth, type AuthedRequest } from "../security/auth.js";
 import { DomainGuardrailError } from "../security/guardrails.js";
 import { addToCart, clearCart, getCart, updateCartItemQty } from "../services/cart.js";
@@ -32,8 +32,13 @@ function handleError(res: Response, err: unknown) {
 
 export const commerceRouter = Router();
 
-commerceRouter.get("/suggestions", (_req, res) => {
-  res.json(getTimeOfDaySuggestions());
+commerceRouter.get("/suggestions", async (req, res) => {
+  const city =
+    typeof req.query.city === "string" && req.query.city.trim()
+      ? req.query.city.trim()
+      : "Bengaluru";
+  const data = await getContextualSuggestions(city);
+  res.json(data);
 });
 
 commerceRouter.get("/restaurants", requireAuth, async (req: AuthedRequest, res) => {

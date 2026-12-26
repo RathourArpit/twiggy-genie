@@ -5,7 +5,8 @@ import { getCart } from "../services/cart.js";
 import { getUserUsualPreferences, type PreviewOrderResult } from "../services/orders.js";
 import type { CartSummary, UserProfile } from "../types.js";
 import { callLlmWithTools, type LlmMessage, type LlmToolDefinition } from "./llm.js";
-import { buildGenieSystemPrompt } from "./prompt.js";
+import { buildGenieSystemPrompt, detectUserLanguage } from "./prompt.js";
+import { getContextualSuggestions } from "./suggestions.js";
 
 export interface ChatTurnInput {
   role: "user" | "assistant";
@@ -116,11 +117,17 @@ export async function runGenieAgent(params: {
       },
     }));
 
+    const contextual = await getContextualSuggestions(params.user.city);
+    const replyLanguage = detectUserLanguage(params.userMessage);
+
     const messages: LlmMessage[] = [
-      {
-        role: "system",
-        content: buildGenieSystemPrompt(params.user, usuals, initialCart.items.length > 0),
-      },
+    {
+      role: "system",
+      content: buildGenieSystemPrompt(params.user, usuals, initialCart.items.length > 0, {
+        contextual,
+        replyLanguage,
+      }),
+    },
       ...params.history.slice(-12).map((h) => ({
         role: h.role,
         content: h.content,

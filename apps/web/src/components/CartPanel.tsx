@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { AlertTriangle, Minus, Plus, ShoppingBag, Trash2, Users } from "lucide-react";
 import { MAX_ITEM_QUANTITY, type CartSummary } from "@/lib/types";
 
 export function CartPanel({
@@ -9,12 +9,14 @@ export function CartPanel({
   onQtyChange,
   onClear,
   onPreviewCheckout,
+  onStartGroupOrder,
 }: {
   cart: CartSummary | null;
   busy: boolean;
   onQtyChange: (dishId: string, qty: number) => void;
   onClear: () => void;
   onPreviewCheckout: () => void;
+  onStartGroupOrder?: () => void;
 }) {
   if (!cart || cart.items.length === 0) {
     return (
@@ -130,6 +132,17 @@ export function CartPanel({
       >
         Preview & Confirm Order
       </button>
+      {onStartGroupOrder && (
+      <button
+        type="button"
+        disabled={busy || restaurantClosed}
+        onClick={onStartGroupOrder}
+        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 hover:bg-stone-50 text-stone-700 font-medium py-2 text-xs transition disabled:opacity-50"
+      >
+        <Users className="h-3.5 w-3.5 text-twiggy-600" />
+        Start Group Order (Share Link)
+      </button>
+    )}
     </div>
   );
 }

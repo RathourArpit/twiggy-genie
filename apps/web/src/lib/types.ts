@@ -168,6 +168,62 @@ export interface SuggestionsResponse {
   slot: string;
   label: string;
   ist_hour: number;
+  city?: string;
+  weather?: {
+    city: string;
+    temperature_c: number;
+    condition: string;
+    mood: "rainy" | "hot" | "cool" | "pleasant";
+    advice: string;
+  } | null;
   recommended_cuisines: string[];
   quick_prompts: string[];
+}
+
+export interface GroupOrderItemView {
+  id: number;
+  participant_name: string;
+  dish_id: string;
+  dish_name: string;
+  veg_type: string;
+  unit_price: number;
+  quantity: number;
+  line_total: number;
+}
+
+export interface GroupMenuDish {
+  id: string;
+  name: string;
+  veg_type: string;
+  jain_friendly: boolean;
+  spice_level: number;
+  allergens: string[];
+  price: number;
+  prep_minutes: number;
+  rating: number;
+}
+
+export interface GroupOrderView {
+  code: string;
+  host_user_id: string;
+  host_name: string;
+  host_diet: string;
+  host_allergens: string[];
+  restaurant_id: string;
+  restaurant_name: string;
+  restaurant_city: string;
+  restaurant_cuisine: string;
+  restaurant_rating: number;
+  restaurant_is_open: boolean;
+  status: "OPEN" | "LOCKED" | "ORDERED";
+  created_at: string;
+  items: GroupOrderItemView[];
+  participants: Array<{ name: string; item_count: number; subtotal: number }>;
+  subtotal: number;
+  gst_amount: number;
+  delivery_fee: number;
+  grand_total: number;
+  requires_high_value_confirm: boolean;
+  high_value_threshold: number;
+  menu: GroupMenuDish[];
 }

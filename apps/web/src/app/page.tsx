@@ -20,6 +20,7 @@ import type {
 } from "@/lib/types";
 
 export default function HomePage() {
+  const [groupShareUrl, setGroupShareUrl] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [cart, setCart] = useState<CartSummary | null>(null);
@@ -67,6 +68,22 @@ export default function HomePage() {
         .catch(() => localStorage.removeItem("twiggy_token"));
     }
   }, [refreshState]);
+
+  useEffect(() => {
+    if (!user?.city) return;
+    api.getSuggestions(user.city).then(setSuggestions).catch(() => {});
+  }, [user?.city]);
+
+  useEffect(() => {
+  if (!token || typeof window === "undefined") return;
+  const params = new URLSearchParams(window.location.search);
+  const imported = params.get("importedGroup");
+  if (!imported) return;
+  window.history.replaceState({}, "", "/");
+  refreshState(token)
+    .then(() => showToast(`Combined group order ${imported} imported! Click "Preview & Confirm Order" to place it.`))
+    .catch(() => {});
+}, [token, refreshState, showToast]);
 
   // G3: Subscribe to SSE status streams for active orders and close streams when terminal/removed
   useEffect(() => {
@@ -339,6 +356,22 @@ export default function HomePage() {
     }
   };
 
+  const handleStartGroupOrder = useCallback(async () => {
+    if (!token) return;
+    setBusyCart(true);
+    try {
+      const res = await api.createGroupOrder(token);
+      const fullUrl = `${window.location.origin}${res.share_path}`;
+      setGroupShareUrl(fullUrl);
+      await navigator.clipboard?.writeText(fullUrl).catch(() => {});
+      showToast(`Group order ${res.code} created & link copied!`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not create group order.");
+    } finally {
+      setBusyCart(false);
+    }
+  }, [token, showToast]);
+
   const handleConfirmPreview = async (preview: OrderPreview, confirmHighValue: boolean) => {
     if (!token || confirmingId === preview.confirmation_id || confirmedIds[preview.confirmation_id]) {
       return;
@@ -466,7 +499,36 @@ export default function HomePage() {
             onQtyChange={handleQtyChange}
             onClear={handleClearCart}
             onPreviewCheckout={handlePreviewCheckout}
+            onStartGroupOrder={handleStartGroupOrder}
           />
+          {groupShareUrl && (
+            <div className="rounded-2xl border border-twiggy-200 bg-twiggy-50/70 p-3 space-y-2 text-xs">
+              <div className="font-semibold text-twiggy-900">Group Order Link Ready</div>
+              <div className="truncate font-mono text-[11px] text-stone-600 bg-white rounded-lg border border-stone-200 px-2 py-1">
+                {groupShareUrl}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(groupShareUrl).catch(() => {});
+                    showToast("Group link copied!");
+                  }}
+                  className="flex-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 py-1.5 font-medium text-stone-700"
+                >
+                  Copy Link
+                </button>
+                <a
+                  href={groupShareUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex-1 text-center rounded-lg bg-twiggy-600 hover:bg-twiggy-700 text-white py-1.5 font-medium"
+                >
+                  Open Group Room
+                </a>
+              </div>
+            </div>
+          )}
           <OrdersPanel
             orders={orders}
             usuals={usuals}

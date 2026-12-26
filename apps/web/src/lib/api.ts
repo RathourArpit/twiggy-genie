@@ -5,6 +5,7 @@ import type {
   SuggestionsResponse,
   UserProfile,
   UsualPreference,
+  GroupOrderView,
 } from "./types";
 
 export const API_URL = (
@@ -65,7 +66,10 @@ export const api = {
       { method: "PATCH", body: JSON.stringify(payload) },
       token
     ),
-  getSuggestions: () => req<SuggestionsResponse>("/api/suggestions"),
+  getSuggestions: (city?: string) =>
+    req<SuggestionsResponse>(
+      city ? `/api/suggestions?city=${encodeURIComponent(city)}` : "/api/suggestions"
+    ),
   getCart: (token: string) => req<CartSummary>("/api/cart", {}, token),
   addToCart: (
     token: string,
@@ -112,6 +116,28 @@ export const api = {
     req<OrderView>(
       `/api/orders/${encodeURIComponent(orderId)}/cancel`,
       { method: "POST", body: JSON.stringify({ reason }) },
+      token
+    ),
+  createGroupOrder: (token: string) =>
+    req<{ code: string; share_path: string; group: GroupOrderView }>(
+      "/api/group-orders",
+      { method: "POST" },
+      token
+    ),
+  getGroupOrder: (code: string) =>
+    req<GroupOrderView>(`/api/group-orders/${encodeURIComponent(code)}`),
+  upsertGroupOrderItem: (
+    code: string,
+    payload: { participant_name: string; dish_id: string; quantity: number }
+  ) =>
+    req<GroupOrderView>(`/api/group-orders/${encodeURIComponent(code)}/items`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  importGroupOrder: (token: string, code: string) =>
+    req<{ ok: boolean; code: string; imported_dishes: number; message: string }>(
+      `/api/group-orders/${encodeURIComponent(code)}/import`,
+      { method: "POST" },
       token
     ),
 };
