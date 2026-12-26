@@ -108,3 +108,11 @@ EVAL_API_URL=[https://twiggy-genie-api-qdzo.onrender.com](https://twiggy-genie-a
 - **Database:** Neon PostgreSQL (`DATABASE_SSL=true`).
 - **API + MCP Server:** Render (`render.yaml`) — `https://twiggy-genie-api-qdzo.onrender.com`
 - **Web App:** Vercel (`apps/web`, `vercel.json`) — `https://twiggy-genie-lac-one.vercel.app`
+
+## AI Usage Log
+- **Tools used:** Gemini (for architecture review, debugging, prompt-refinement, and drafting boilerplate) alongside manual testing, git verification, and end-to-end eval execution.
+- **How AI assisted:**
+  - Helped scaffold Express routes, Next.js components (including the `/group/[code]` shared-link flow), and PostgreSQL schema updates.
+  - Helped diagnose Gemini `HTTP 429` burst rate-limit failures during the initial `npm run eval` run (13/28 → 28/28 after adding `Retry-After` backoff in `apps/api/src/agent/llm.ts`).
+  - Helped identify and fix the Hinglish over-triggering bug by adding deterministic `detectUserLanguage()` mirroring in `apps/api/src/agent/prompt.ts` and a MET Norway fallback for Render weather lookups.
+- **What was manually verified:** All 11 guardrail unit tests (`npm test`), 28/28 end-to-end evals + 5/5 direct `/mcp` bypass probes, live Neon/Render/Vercel deployments, Incognito group-order checkout, and live external MCP connection via MCP Inspector v2.
