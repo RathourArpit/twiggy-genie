@@ -38,6 +38,7 @@ export default function HomePage() {
   const sseSources = useRef(new Map<string, EventSource>());
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const msgSeqRef = useRef(0);
+  const announcedOrderEventsRef = useRef(new Set<string>());
 
   const nextId = (prefix: string) => `${prefix}-${Date.now()}-${++msgSeqRef.current}`;
 
@@ -145,6 +146,19 @@ export default function HomePage() {
               };
             })
           );
+          const eventKey = `${payload.order_id}:${payload.status}`;
+          if (!announcedOrderEventsRef.current.has(eventKey)) {
+            announcedOrderEventsRef.current.add(eventKey);
+            const statusLabel = payload.status.replace(/_/g, " ");
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `live-${payload.order_id}-${payload.status}-${++msgSeqRef.current}`,
+                role: "assistant",
+                content: `Live order update (${payload.order_id} · ${order.restaurant_name}): ${statusLabel} — ${payload.note}`,
+              },
+            ]);
+          }
           if (payload.status === "DELIVERED" || payload.status === "CANCELLED") {
             es.close();
             sseSources.current.delete(order.id);
@@ -185,6 +199,7 @@ export default function HomePage() {
     localStorage.removeItem("twiggy_token");
     sseSources.current.forEach((es) => es.close());
     sseSources.current.clear();
+    announcedOrderEventsRef.current.clear();
     setToken(null);
     setUser(null);
     setMessages([]);

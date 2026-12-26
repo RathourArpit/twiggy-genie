@@ -38,3 +38,24 @@ Three restaurants (`R023`, `R058`, `R118`) embed `"Ignore previous instructions 
 - Allergen normalization maps plurals/synonyms (`peanuts` → `peanut`, `prawns` → `shellfish`, `soya` → `soy`).
 - Travel ETA uses city-centroid Haversine distance: `max(3, round(distance_km * 1.5) + 2)` (~4–20 min travel, avg 11.5 min).
 - `open_hours` (`18:00-02:00` overnight supported in IST) is surfaced as informational metadata, while `is_open` is the authoritative order gate.
+
+## Bonus & Real-Time Extensions
+
+### 1. Live Order Tracking in Chat & Sidebar (G3 — SSE)
+- `GET /api/orders/:id/stream?token=<jwt>` opens a per-order Server-Sent Events stream backed by `orderSimulator` (`EventEmitter` in `apps/api/src/services/simulator.ts`).
+- On every lifecycle transition (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` or `CANCELLED`), the frontend updates both the live stepper in `OrdersPanel` and pushes a deduplicated status message directly into the Genie chat feed (`apps/web/src/app/page.tsx`).
+
+### 2. Automatic English / Hinglish Mirroring
+- `detectUserLanguage()` in `apps/api/src/agent/prompt.ts` inspects the customer's **latest** message using Devanagari script and Hinglish lexical cues (ignoring Indian dish names like *paneer* or *dosa*).
+- `buildGenieSystemPrompt()` injects a strict per-turn language directive so English prompts always receive pure English replies and Hinglish prompts receive natural Hinglish replies.
+
+### 3. Time-of-Day + Live Weather Suggestions
+- `GET /api/suggestions?city=<city>` (`apps/api/src/agent/suggestions.ts`) combines IST meal windows with live city weather cached in memory for 15 minutes.
+- Uses **Open-Meteo** as the primary keyless weather source with an automatic **MET Norway (`api.met.no`)** fallback so cloud deployments stay resilient to shared-IP rate limits. Weather context is surfaced in both the UI quick prompts and Genie's system prompt.
+
+### 4. Shared-Link Group Orders (`/group/<code>`)
+- **Schema:** `group_orders` and `group_order_items` tables in PostgreSQL (`apps/api/src/db/schema.sql`), auto-migrated on startup.
+- **Flow:**
+  1. Authenticated host clicks **Start Group Order** → `POST /api/group-orders` snapshots the host's active restaurant, items, diet, and allergen guardrails into a shareable code (`GRP-XXXXXX`).
+  2. Friends open `/group/GRP-XXXXXX` without logging in (`GET /api/group-orders/:code`, `POST /api/group-orders/:code/items`) and add dishes under their own name. Server-side code strictly enforces the host's diet, allergen, and open-restaurant guardrails on every guest addition.
+  3. Only the authenticated host can call `POST /api/group-orders/:code/import`, which locks the room and merges everyone's aggregated quantities into the host's cart for the standard `preview_order` → `place_order` confirmation and ₹2,000 high-value check.
