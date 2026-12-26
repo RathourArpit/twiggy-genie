@@ -42,20 +42,51 @@ function describeWmoCode(code: number): { condition: string; isRainy: boolean } 
   return { condition: "Mild", isRainy: false };
 }
 
-export async function getCityWeather(city?: string): Promise<WeatherContext | null> {
-  const key = (city ?? "bengaluru").trim().toLowerCase();
-  const target = CITY_COORDS[key] ?? CITY_COORDS.bengaluru;
+function describeMetSymbol(symbol: string): { condition: string; isRainy: boolean } {
+  const s = symbol.toLowerCase();
+  if (s.includes("thunder")) return { condition: "Thunderstorm", isRainy: true };
+  if (s.includes("rain") || s.includes("sleet")) return { condition: "Rainy", isRainy: true };
+  if (s.includes("fog")) return { condition: "Misty", isRainy: false };
+  if (s.includes("partlycloudy")) return { condition: "Partly cloudy", isRainy: false };
+  if (s.includes("cloudy")) return { condition: "Cloudy", isRainy: false };
+  if (s.includes("clearsky") || s.includes("fair")) return { condition: "Clear sky", isRainy: false };
+  return { condition: "Mild", isRainy: false };
+}
 
-  const cached = weatherCache.get(target.label);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.data;
+function buildWeatherContext(
+  city: string,
+  temp: number,
+  condition: string,
+  isRainy: boolean
+): WeatherContext {
+  const roundedTemp = Math.round(temp);
+  let mood: WeatherContext["mood"] = "pleasant";
+  let advice = "Great weather for any craving.";
+
+  if (isRainy) {
+    mood = "rainy";
+    advice = "Hot, crispy street food, warm South Indian snacks, or spicy comfort bowls hit the spot in the rain.";
+  } else if (roundedTemp >= 32) {
+    mood = "hot";
+    advice = "Light healthy bowls, chilled desserts, or mild dishes feel best in warm weather.";
+  } else if (roundedTemp <= 20) {
+    mood = "cool";
+    advice = "Warm, hearty curries, sizzling Chinese, or spicy comfort food fit this cool weather.";
   }
 
+  return { city, temperature_c: roundedTemp, condition, mood, advice };
+}
+
+async function fetchFromOpenMeteo(target: {
+  label: string;
+  lat: number;
+  lon: number;
+}): Promise<WeatherContext | null> {
   try {
     const url =
       `https://api.open-meteo.com/v1/forecast?latitude=${target.lat}&longitude=${target.lon}` +
       `&current=temperature_2m,weather_code&timezone=Asia%2FKolkata`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(2500) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) return null;
 
     const json = (await res.json()) as {
@@ -65,34 +96,71 @@ export async function getCityWeather(city?: string): Promise<WeatherContext | nu
     const code = json.current?.weather_code;
     if (typeof temp !== "number" || typeof code !== "number") return null;
 
-    const roundedTemp = Math.round(temp);
     const { condition, isRainy } = describeWmoCode(code);
-
-    let mood: WeatherContext["mood"] = "pleasant";
-    let advice = "Great weather for any craving.";
-    if (isRainy) {
-      mood = "rainy";
-      advice = "Hot, crispy street food, warm South Indian snacks, or spicy comfort bowls hit the spot in the rain.";
-    } else if (roundedTemp >= 32) {
-      mood = "hot";
-      advice = "Light healthy bowls, chilled desserts, or mild dishes feel best in warm weather.";
-    } else if (roundedTemp <= 20) {
-      mood = "cool";
-      advice = "Warm, hearty curries, sizzling Chinese, or spicy comfort food fit this cool weather.";
-    }
-
-    const data: WeatherContext = {
-      city: target.label,
-      temperature_c: roundedTemp,
-      condition,
-      mood,
-      advice,
-    };
-    weatherCache.set(target.label, { expiresAt: Date.now() + WEATHER_CACHE_TTL_MS, data });
-    return data;
+    return buildWeatherContext(target.label, temp, condition, isRainy);
   } catch {
     return null;
   }
+}
+
+async function fetchFromMetNo(target: {
+  label: string;
+  lat: number;
+  lon: number;
+}): Promise<WeatherContext | null> {
+  try {
+    const url =
+      `https://api.met.no/weatherapi/locationforecast/2.0/compact` +
+      `?lat=${target.lat.toFixed(4)}&lon=${target.lon.toFixed(4)}`;
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "TwiggyGenie/1.0 (https://github.com/RathourArpit/twiggy-genie)",
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+
+    const json = (await res.json()) as {
+      properties?: {
+        timeseries?: Array<{
+          data?: {
+            instant?: { details?: { air_temperature?: number } };
+            next_1_hours?: { summary?: { symbol_code?: string } };
+            next_6_hours?: { summary?: { symbol_code?: string } };
+          };
+        }>;
+      };
+    };
+
+    const first = json.properties?.timeseries?.[0]?.data;
+    const temp = first?.instant?.details?.air_temperature;
+    if (typeof temp !== "number") return null;
+
+    const sym =
+      first?.next_1_hours?.summary?.symbol_code ??
+      first?.next_6_hours?.summary?.symbol_code ??
+      "";
+    const { condition, isRainy } = describeMetSymbol(sym);
+    return buildWeatherContext(target.label, temp, condition, isRainy);
+  } catch {
+    return null;
+  }
+}
+
+export async function getCityWeather(city?: string): Promise<WeatherContext | null> {
+  const key = (city ?? "bengaluru").trim().toLowerCase();
+  const target = CITY_COORDS[key] ?? CITY_COORDS.bengaluru;
+
+  const cached = weatherCache.get(target.label);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  const data = (await fetchFromOpenMeteo(target)) ?? (await fetchFromMetNo(target));
+  if (data) {
+    weatherCache.set(target.label, { expiresAt: Date.now() + WEATHER_CACHE_TTL_MS, data });
+  }
+  return data;
 }
 
 export function getTimeOfDaySuggestions(now = new Date()): ContextualSuggestion {
